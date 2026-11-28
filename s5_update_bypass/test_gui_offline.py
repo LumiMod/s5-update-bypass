@@ -35,7 +35,7 @@ def main() -> int:
     assert st.code_raw == CODE_ECDSA_ONLY, st
     assert st.svc_lock_word == 0x5A00, st
     assert "已清除" in app.menu_var.get()
-    assert "不重启" in app.log_box.get("1.0", "end")
+    assert "保留电池正常关机再开机" in app.log_box.get("1.0", "end")
     print("apply ecdsa ok:", app.code_var.get())
 
     app._do_restore()

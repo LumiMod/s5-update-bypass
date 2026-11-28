@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 from bypass_core import UpdateBypass, S5ServiceUSB
 
-SETUP_VERSION = '0.2.0'
+SETUP_VERSION = '0.2.1'
 PACKAGE_NAME = 'S5_ControlCenter_RC2_20261128.zip'
 PACKAGE_SIZE = 87902854
 PACKAGE_SHA256 = 'affb759d6cd3d5c2c95ab9f6827ad652f40bf80ef478d195b7ae07522425295a'

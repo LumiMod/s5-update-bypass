@@ -49,7 +49,7 @@ class App:
 
         self._build()
         self.log("就绪。相机进入服务模式（PLAY + AF-ON 同时按住开机），点「连接相机」。")
-        self.log("本工具只写 RAM，不刷 ROM、不改升级包；重启后恢复原状。")
+        self.log("本工具只写 RAM，不刷 ROM、不改升级包；保留电池的正常重启不等于断电。")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(30, self._drain_ui)
 
@@ -129,7 +129,7 @@ class App:
 
         tk.Label(
             r,
-            text="只写 RAM，重启即失效。完成后断开工具并拔掉 USB，不重启，重新进入版本显示。"
+            text="完成后断开工具、拔掉 USB，保留电池正常重启退出工程模式，再进入版本显示。不要拔电池。"
                  "ecdsa 模式可能受指令缓存影响。"
                  "外层 CRC32 与 bootloader 层不在本工具范围内。",
             font=("Helvetica", 9), bg=BG, fg=DIM, wraplength=660, justify="left",
@@ -267,7 +267,7 @@ class App:
         self.code_var.set(f"0x{st.code_raw:04X}  {st.code_state}")
         self.switch_var.set(f"0x{st.switch_raw:04X}  {st.switch_state}")
         self.eff_var.set(st.effective)
-        self.menu_var.set("已清除（拔线后重新进入版本显示）" if st.svc_lock_byte == 0
+        self.menu_var.set("已清除（仍需保留电池重启退出工程模式）" if st.svc_lock_byte == 0
                           else f"未清除 0x{st.svc_lock_byte:02X}")
 
         color = OK if st.effective.startswith(("full-skip", "ecdsa-skip")) else (
@@ -283,14 +283,14 @@ class App:
                 "将写 0x8631801A = 1：关闭 ECDSA 和逐组件 SHA-256。\n\n"
                 "这是固件内置跳签开关，只写数据。\n"
                 "同时清除服务模式菜单锁，并保留相邻字节。\n"
-                "完成后断开工具、拔掉 USB，不重启，重新进入版本显示。继续？"
+                "完成后断开工具、拔掉 USB，保留电池正常重启退出工程模式，再进入版本显示。继续？"
             )
         else:
             text = (
                 "将写 0x868C704E = 0xE023：跳过 ECDSA，但保留 SHA-256/CRC32。\n\n"
-                "这是指令内存修改；如果 I-cache 没刷新，可能不生效。\n"
+                "这是指令内存修改，可能受 I-cache 影响；重启后的代码补丁保留情况未验证。\n"
                 "同时清除服务模式菜单锁，并保留相邻字节。\n"
-                "完成后断开工具、拔掉 USB，不重启，重新进入版本显示。继续？"
+                "完成后断开工具、拔掉 USB，保留电池正常重启退出工程模式，再进入版本显示。继续？"
             )
         if not messagebox.askyesno("确认", text):
             return
@@ -312,7 +312,7 @@ class App:
             expected = "0x868C704E = 0xE023"
         if ok:
             self.log(f"✓ 已写入 {expected}；服务锁完整半字回读 0x{after.svc_lock_word:04X}，相邻字节保持。")
-            self.log("下一步：点「断开」→ 拔掉 USB 线 → 不重启，重新进入「版本显示」进行更新。")
+            self.log("下一步：点「断开」→ 拔掉 USB → 保留电池正常关机再开机（不要按 PLAY + AF-ON）→ 退出工程模式后进入「版本显示」更新。")
         else:
             self.log(f"✗ 写入后读回不符（code=0x{after.code_raw:04X} switch=0x{after.switch_raw:04X}）")
 

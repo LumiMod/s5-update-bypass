@@ -103,7 +103,7 @@ class SetupApp:
         for widget in self.content.winfo_children():
             widget.destroy()
         self.actions = []
-        names = ['准备', 'SD 卡', '弹出', '连接相机', '机内更新', '完成']
+        names = ['准备', 'SD 卡', '弹出', '连接相机', '退出工程模式', '机内更新', '完成']
         self.steps.configure(text='   →   '.join(('● ' if i == step else '') + f'{i+1} {name}' for i, name in enumerate(names)))
         if step == 0:
             self.title('先准备好这三样')
@@ -145,11 +145,19 @@ class SetupApp:
                 self.button('检测不到？查看 Windows 驱动指引', self.driver_help)
             self.text('这里不会替你执行机内刷写。请继续保留电池，等待下一步指引。', color='#64748b')
         elif step == 4:
-            self.title('现在拔掉 USB，不要关机或重启')
+            self.title('拔掉 USB，保留电池重启')
             self.text('✓ 跳验签与服务锁回读通过，工具已释放相机连接。', strong=True, color='#1c7957')
-            self.text('1. 拔掉相机上的 USB 线，SD 卡留在相机中。\n2. 保持本次开机状态，进入 MENU → 设置（扳手）→ 其他 → 版本显示。\n3. 选择“固件更新”，在相机上确认，等待相机自行完成。\n4. 更新过程中不要关机、取卡或断开电池。')
-            self.text('电脑端只能确认更新准备已完成，无法得知相机是否已经刷入。重启会清除临时跳验签状态。', color='#80561f')
-            self.button('我已在相机上看到更新完成', lambda: self.render(5), primary=True)
+            self.text('工程模式下无法直接更新，请先退出工程模式。', strong=True)
+            self.text('1. 拔掉相机上的 USB 线，SD 卡留在相机中。\n2. 电池保持装在相机里，使用电源开关正常关机再开机。\n3. 开机时不要按 PLAY + AF-ON，回到正常拍摄模式。')
+            self.text('按用户实机反馈：不拔电池的正常重启可保留跳验签所需状态。不要拔电池或切断供电；若已断电，请重新执行跳验签。', color='#80561f')
+            self.button('已保留电池重启，回到正常模式', lambda: self.render(5), primary=True)
+            self.button('已拔电池 / 需要重新启用更新', self.retry_camera)
+        elif step == 5:
+            self.title('在正常模式下进行固件更新')
+            self.text('确认 USB 已拔掉，并已保留电池重启退出工程模式。', strong=True)
+            self.text('1. 进入 MENU → 设置（扳手）→ 其他 → 版本显示。\n2. 选择“固件更新”，在相机上确认，等待相机自行完成。\n3. 刷写过程中不要关机、取卡或断开电池。')
+            self.text('电脑端无法确认重启后的 RAM 状态或相机是否已经刷入；请以相机上的更新结果为准。', color='#80561f')
+            self.button('我已在相机上看到更新完成', lambda: self.render(6), primary=True)
             self.button('更新菜单仍是灰色 / 找不到文件', self.update_help)
             self.button('重新检测相机并启用更新', self.retry_camera)
         else:
@@ -210,8 +218,8 @@ class SetupApp:
 
     def update_help(self):
         messagebox.showinfo('更新准备排查',
-            '确认 USB 已拔掉，并退出“版本显示”后重新进入。\n\n'
-            '若相机在跳验签后曾关机/重启：回到检测步骤重新操作。\n\n'
+            '确认 USB 已拔掉，并已保留电池正常关机再开机，退出工程模式。开机不要按 PLAY + AF-ON。\n\n'
+            '若跳验签后拔过电池或切断供电：回到检测步骤重新操作；不要把保留电池的正常重启当作失败。\n\n'
             '若提示找不到文件：确认准备好的 SD 卡仍在机内、底座文件在根目录。'
             '不要在此时格式化 SD 卡。\n\n'
             '仍失败时，请保存日志，并拍下版本显示与错误提示。', parent=self.root)

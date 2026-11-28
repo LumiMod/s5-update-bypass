@@ -72,14 +72,14 @@ def cmd_apply(args) -> int:
     if mode == "full":
         prompt = (
             "将写 0x8631801A = 1：关闭 ECDSA 和逐组件 SHA-256。\n"
-            "这是 RAM 修改，重启后失效。继续？"
+            "这是临时 RAM 修改；保留电池的正常重启不等于断电。继续？"
         )
     else:
         prompt = (
             "将写 0x868C704E = 0xE023：跳过 ECDSA，但保留 SHA-256/CRC32。\n"
-            "这是指令内存修改；若 I-cache 未刷新可能不生效。重启后失效。继续？"
+            "这是指令内存修改；可能受 I-cache 影响，重启后的代码补丁保留情况未验证。继续？"
         )
-    prompt += "\n同时清除服务模式菜单锁，保留相邻字节；完成后拔线，不要重启。"
+    prompt += "\n同时清除服务模式菜单锁，保留相邻字节；完成后断开 USB，保留电池正常重启退出工程模式。"
     if not args.dry_run:
         _confirm(prompt, args.yes)
 
@@ -94,7 +94,7 @@ def cmd_apply(args) -> int:
         if args.dry_run:
             print("(dry-run：未写入)")
         else:
-            print("完成。拔掉 USB 线，不重启，重新进入「版本显示」进行更新。")
+            print("完成。拔掉 USB，保留电池正常关机再开机（不要按 PLAY + AF-ON），退出工程模式后进入「版本显示」更新。")
     return 0
 
 

@@ -78,8 +78,16 @@ class GuiTests(unittest.TestCase):
         self.app.apply()
         self.wait()
         self.assertEqual(self.app.step, 4)
-        self.assertNotEqual(self.app.step, 5)  # only the user confirms camera completion
-        self.app.render(5)
+        # Applying RAM changes must stop at the engineering-mode exit step.
+        # Only explicit user confirmations can advance to flashing/completion.
+        self.assertFalse(any('更新完成' in btn.cget('text') for btn, _ in self.app.actions))
+        restart = next(btn for btn, _ in self.app.actions if '已保留电池重启' in btn.cget('text'))
+        restart.invoke()
+        self.assertEqual(self.app.step, 5)
+        self.session.apply.assert_called_once()
+        done = next(btn for btn, _ in self.app.actions if '看到更新完成' in btn.cget('text'))
+        done.invoke()
+        self.assertEqual(self.app.step, 6)
 
     def test_failure_does_not_advance_and_allows_reconnect(self):
         self.app.render(3)
