@@ -39,8 +39,9 @@ from bypass_core import (
 def _require_usb():
     if S5ServiceUSB is None:
         raise BypassError(
-            "无法导入 s5_unlock_core（pyusb/libusb 不可用）。"
-            "请确认 s5_unlock/lib/libusb-1.0.dylib 存在，且已安装 pyusb。"
+            "无法导入 s5_unlock_core。"
+            "源码运行时请确认 s5_unlock_core.py 可导入，且已安装 pyusb；"
+            "打包版请重新下载完整程序。"
         )
 
 
@@ -176,6 +177,7 @@ def cmd_self_test(_args) -> int:
     source_dir = Path(__file__).resolve().parent
     for check in (
         ["-m", "unittest", "-v", "test_bypass_core.py"],
+        ["-m", "unittest", "-v", "test_libusb_loading.py"],
         ["test_gui_offline.py"],
         ["test_gui_mainloop.py"],
     ):

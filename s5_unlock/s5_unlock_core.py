@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S5 验签开关工具 —— macOS 核心传输层
+"""S5 验签开关工具 —— Windows / macOS 核心传输层
 
 对应 Windows 版 lumix_ml/usb_link.py 的 libusb 实现。
 协议（来自 usb_link.py 真机实证）：
@@ -71,7 +71,9 @@ def _find_libusb():
 
         p = libusb_package.get_library_path()
         if p and os.path.exists(p):
-            return p
+            # libusb-package returns pathlib.Path. Python 3.11's Windows
+            # ctypes loader uses string operations before loading the DLL.
+            return os.fsdecode(p)
     except Exception:
         pass
 
@@ -114,7 +116,12 @@ class S5ServiceUSB:
     def __init__(self, timeout_ms=2000):
         backend = get_backend()
         if backend is None:
-            raise RuntimeError("找不到 libusb。请把 libusb-1.0.dylib 放到 lib/ 目录。")
+            lib_name = _libusb_names()[0]
+            raise RuntimeError(
+                f"无法加载 {lib_name}（USB 通信库）。\n"
+                "请重新下载完整程序；手动补充库文件时，放到程序旁的 lib/ 目录，"
+                "并确认库文件与程序的系统和位数一致。"
+            )
         self.dev = usb.core.find(idVendor=VID, idProduct=PID, backend=backend)
         if self.dev is None:
             raise RuntimeError(

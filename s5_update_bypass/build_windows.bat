@@ -29,7 +29,7 @@ echo [2/4] Installing build dependencies...
 "%PY%" -m pip install pyinstaller pyusb libusb-package
 if errorlevel 1 goto :err
 
-"%PY%" -m unittest -v test_bypass_core.py
+"%PY%" -m unittest -v test_bypass_core.py test_libusb_loading.py
 if errorlevel 1 goto :err
 
 echo [3/4] Building one-file EXE...

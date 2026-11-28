@@ -373,7 +373,8 @@ def main() -> int:
         b.restore("all")
         assert b.status().switch_raw == SWITCH_OFF
 
-        # Verify the bundled libusb is discoverable in the frozen app.
+        # A path existing does not prove ctypes can load it (notably on
+        # Windows). Initialize the real backend without opening a camera.
         try:
             import s5_unlock_core
 
@@ -383,6 +384,8 @@ def main() -> int:
             print(f"libusb check failed: {e}", file=sys.stderr)
         assert lib, "bundled libusb not found"
         print(f"libusb: {lib}")
+        if s5_unlock_core.get_backend() is None:
+            raise RuntimeError(f"libusb backend could not be loaded: {lib}")
 
         print(f"S5UpdateBypass v{VERSION} self-test OK")
         return 0
