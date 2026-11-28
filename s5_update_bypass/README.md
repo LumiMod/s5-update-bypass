@@ -7,7 +7,7 @@
 
 ## 两种模式
 
-### full / 官方开关（推荐，最稳）
+### full / 官方数据开关（本安装流程使用）
 
 ```text
 物理地址 0x8631801A
@@ -20,7 +20,7 @@
 - 跳过逐组件 SHA-256；
 - 外层 CRC32 仍由包本身决定，不在这个开关里。
 
-只写数据，不涉及指令缓存，所以最稳。
+只写数据，不涉及修改指令后的缓存同步；这不代表写 RAM 或后续刷机没有风险。
 
 ### ecdsa / 只关 ECDSA（保留 SHA-256 + CRC32）
 
@@ -40,12 +40,14 @@
 
 效果：
 
-- 所有更新容器都跳过 ECDSA；
+- 在已知 program 更新器路径中跳过 ECDSA；
 - `verify_enabled` 仍为 1；
 - 逐组件 SHA-256 继续强制校验；
 - 外层 CRC32 路径不动。
 
 注意：这是改指令内存。如果 CPU 已经缓存了那一行，可能受指令缓存影响。重启后的代码补丁保留情况未验证；不能假定重启会刷新缓存并保留补丁。full 模式只改数据。
+
+上述保留 SHA 检查的前提是 full 数据开关为 0。`apply --mode ecdsa` 不会清除先前的 full 开关；若该开关仍为 1，工具状态仍会显示 full-skip。安装流程使用 full，不将 ecdsa 作为已验证的重启替代方案。
 
 ## v0.1.3 独立启动与 USB 加载修复
 
@@ -59,24 +61,26 @@
 
 ## 连接
 
-1. 仅支持原厂 V2.9 已知布局。相机进入服务模式：`PLAY + AF-ON` 同时按住开机；
-2. USB 连接 Mac；
+1. 核对为一代 DC-S5 的已知 V2.9 同源固件。左肩驱动模式拨盘拨到单拍，按住 `PLAY + AF-ON` 开机进入 USB 服务模式；
+2. USB 连接 Windows 或 Mac；
 3. 确认系统能看到 `04DA:2370`；
 4. 运行工具。
 
+Windows 服务接口驱动和 macOS 打开限制见[仓库首页说明](../README.md)。下面源码命令假设已进入装有 `pyusb`、`libusb-package` 且提供 Tk 8.6 或更新版本的 Python 环境；普通使用直接下载发布版。
+
 ## GUI
 
-双击 `run_gui.command`，或者：
+发布版直接双击 Windows EXE，或解压后打开 macOS app，无需 CMD / command 启动脚本。下面是从仓库根目录运行源码的方式：
 
 ```bash
-cd /Users/lixiuqi/相机功能验证/s5_update_bypass
+cd s5_update_bypass
 python3 bypass_gui.py
 ```
 
 ## CLI
 
 ```bash
-cd /Users/lixiuqi/相机功能验证/s5_update_bypass
+cd s5_update_bypass
 
 # 读状态
 python3 bypass_cli.py status
@@ -116,10 +120,10 @@ python3 bypass_cli.py restore
 
 工具会先读目标地址：
 
-- `0x868C704E` 不是 `0xD021` / `0xE021` / `0xE023` 时，拒绝写 `ecdsa` 模式；
+- `0x868C704E` 不是 `0xD021` / `0xE021` / `0xE023` 时，两种应用模式及恢复操作都会拒绝写入；
 - `0x8631801A` 不是 `0x0000` / `0x0001` 时，拒绝写 `full` 模式。
 
-这样版本/地址不匹配时不会盲写。
+这是对几个已知地址值的检查，不是完整固件版本或机型鉴定，不能保证识别所有不兼容固件。仍需用户核对相机型号和当前固件来源。
 
 ## 边界
 
@@ -152,7 +156,7 @@ python3 bypass_cli.py self-test
 不需要相机：
 
 ```bash
-cd /Users/lixiuqi/相机功能验证/s5_update_bypass
+cd s5_update_bypass
 python3 bypass_cli.py self-test
 python3 test_gui_offline.py
 python3 test_gui_mainloop.py
@@ -164,9 +168,11 @@ python3 test_gui_mainloop.py
 
 ### macOS .app
 
+需要 Tk 8.6 或更新版本；当前发布包采用 Python 3.12 / Tk 9.0。
+
 ```bash
 cd s5_update_bypass
-python3 -m venv .build-venv
+python3.12 -m venv .build-venv
 .build-venv/bin/pip install pyinstaller pyusb libusb-package
 PYINSTALLER_CONFIG_DIR="$PWD/.pyinstaller-cache" \
   .build-venv/bin/python -m PyInstaller --noconfirm --clean S5UpdateBypass.spec
@@ -188,9 +194,9 @@ s5_update_bypass\build_windows.bat
 
 ### 发布包
 
-`release/` 里已有：
+下载以 [v0.1.3 Release](https://github.com/LumiMod/s5-update-bypass/releases/tag/v0.1.3) 附件为准。仓库的 `release/` 是本地构建目录，源码 ZIP 不包含这些可执行文件：
 
-- `S5UpdateBypass.app` / `S5UpdateBypass-macOS-arm64.zip`
+- `S5UpdateBypass-macOS-arm64.zip`（内含 app）
 - `S5UpdateBypass.exe`（Windows x86-64 单文件）
-- `S5UpdateBypass-Windows-build.zip`（Windows 构建包）
-- `README.md`（发布说明）
+- `SHA256SUMS.txt`（下载校验值）
+- `VALIDATION.json`（构建和验证记录）

@@ -14,13 +14,15 @@ Panasonic DC-S5（MC801，V2.9）服务模式 RAM 工具：通过 USB 写 RAM，
 | 模式 | 写哪里 | 效果 |
 |---|---|---|
 | `full`（默认） | `0x8631801A: 0x0000 -> 0x0001` | 官方跳签开关，跳过 ECDSA + 逐组件 SHA-256 |
-| `ecdsa` | `0x868C704E: 0xD021 -> 0xE023` | 所有容器跳过 ECDSA，保留 SHA-256/CRC32 |
+| `ecdsa` | `0x868C704E: 0xD021 -> 0xE023` | full 开关为 0 时，通过指令补丁跳过 ECDSA，保留 SHA-256/CRC32 路径 |
 
-`ecdsa` 模式改的是指令内存，可能受 I-cache 影响；`full` 只写数据，最稳。
+本页安装流程使用默认 `full` 数据模式。`ecdsa` 修改指令内存，可能受 I-cache 影响，其重启后保留情况未完成实机确认。已执行 full 后只选择 ecdsa 不会自动清除 full 开关，不能据此声称已恢复 SHA 检查；应以工具回读的“当前效果”为准。
 
 ## v0.1.2：原地清除服务模式菜单锁
 
 两种应用模式都会读改写 `0x88AA0DE4` 的半字，只清低字节，保留 `0x88AA0DE5`。写前复查，写后核对完整半字；失败时不显示成功。界面显示服务锁状态。
+
+这里保留的是读到的相邻字节。两次 USB 事务不是相机侧原子操作，离线回归不能证明相机并发修改该字节时也绝无影响。
 
 **实机流程更正：完成后点「断开」、拔掉 USB，保留电池正常关机再开机，退出工程模式后进入「版本显示」。** 开机不要按 PLAY + AF-ON。用户反馈工程模式下不能直接更新，不拔电池的正常重启可保留跳验签所需状态。清除服务标志不等于退出工程模式；若拔过电池或断电，请重新执行跳验签。
 
@@ -38,23 +40,31 @@ Windows 的 DLL 随程序打包，无需自行补充 `.dylib`。v0.1.2 的 Windo
 
 ## 使用
 
-1. 相机进服务模式：`PLAY + AF-ON` 同时按住开机；
+1. 核对为一代 DC-S5 的已知 V2.9 同源固件；左肩驱动模式拨盘拨到**单拍**，`PLAY + AF-ON` 同时按住开机进入 USB 服务模式；
 2. USB 连接电脑；
 3. 打开工具，点「连接相机」；
-4. 确认状态：`layout = V2.9`、`code = 0xD021`、`switch = 0x0000`；
-5. 选模式，点「关闭验签并解除服务锁」；
+4. 读取状态。原厂未跳签时通常为 `layout = V2.9`、`code = 0xD021`、`switch = 0x0000`；已跳签或装有永久跳签版本时值可能不同。`layout` 根据少数地址值判断，不是完整固件哈希或机型鉴定；出现 unknown / 报错时先排查；
+5. 保留默认 **full／全部跳过（固件开关，ECDSA + SHA）**，点「关闭验签并解除服务锁」；
 6. 确认日志中验签设置和服务锁完整半字回读通过；
 7. 点「断开」，拔掉 USB 线；**保留电池，正常关机再开机**，开机不要按 PLAY + AF-ON；
 8. 退出工程模式后进入「版本显示」，选择固件更新；刷写过程中不要关机、取卡或拔电池；
 9. 若取消操作，可以在更新前重新连接并点「恢复验签」，回读确认；不要把普通重启当成已经恢复验签。
 
+## USB 连接与应用打开
+
+Windows 上，已内置的 libusb DLL 与设备的 WinUSB 驱动是两件事。若服务模式接口未配置驱动，先核对设备 ID 为 `04DA:2370`，再按 [Zadig 官方说明](https://github.com/pbatard/libwdi/wiki/Zadig)选择该接口和 WinUSB。需要显示已有驱动的接口时使用 Options → List All Devices；不要给键盘、鼠标或读卡器替换驱动。配置后重新连接工具。
+
+macOS 发布包为 arm64、ad-hoc 签名且未公证。如果系统因开发者身份未验证而阻止打开，先核对来源和哈希，再按 [Apple 官方说明](https://support.apple.com/en-us/102445)在「隐私与安全性」中为此应用选择「仍要打开」。
+
 ## 从源码构建
 
 ### macOS
 
+使用带 Tk 8.6 或更高版本的 Python；v0.1.3 发布包使用 Python 3.12 / Tk 9.0 构建。系统自带旧 Tk 8.5 会被打包脚本拒绝。
+
 ```bash
 cd s5_update_bypass
-python3 -m venv .build-venv
+python3.12 -m venv .build-venv
 .build-venv/bin/pip install pyinstaller pyusb libusb-package
 PYINSTALLER_CONFIG_DIR="$PWD/.pyinstaller-cache" \
   .build-venv/bin/python -m PyInstaller --noconfirm --clean S5UpdateBypass.spec
