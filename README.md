@@ -1,5 +1,7 @@
 # S5UpdateBypass
 
+> **本分支新增 S5 安装助手 0.2.0**：中文引导 SD 卡准备、跳验签和机内更新，集成下述 0.1.2 核心。默认启动安装向导，原 RAM 工具界面可用 `--advanced` 打开。使用说明、自动化范围与验证边界见 [安装助手说明](docs/S5_SETUP.md)。下载将附在 [固件 RC2 Release](https://github.com/LumiMod/lumix-s5-v29-firmware/releases/tag/control-center-input-fix-20261128-rc2)。下文保留独立 RAM 工具 0.1.2 的说明。
+
 Panasonic DC-S5（MC801，V2.9）服务模式 RAM 工具：通过 USB 写 RAM，临时关闭固件更新器的 ECDSA 验签。
 
 > **只写 RAM，不刷 ROM、不改 `.upd`、不碰 NAND。** 重启后恢复原状。  
