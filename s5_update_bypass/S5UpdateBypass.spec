@@ -1,5 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
+import sys
+import tkinter
+
+if sys.platform == 'darwin' and tkinter.TkVersion < 8.6:
+    raise RuntimeError('Build the macOS installer with Python/Tk 8.6 or newer; system Tk 8.5 renders a blank window on current macOS.')
 
 # Prefer libusb-package (works on Windows/macOS/Linux and is the source of
 # truth in CI). Fall back to the repo's bundled macOS dylib for local builds.

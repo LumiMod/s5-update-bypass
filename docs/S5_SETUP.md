@@ -33,6 +33,8 @@
 
 ## 构建
 
+macOS 使用 Python 3.12 与独立的 Tcl/Tk 运行库；本次分发版本使用 Tk 9.0。不要使用系统 Python 3.9 所带的 Tk 8.5：虽然后台自检能通过，实际开窗可能空白。spec 会拒绝这个已发现有问题的构建组合；发布前仍须实际打开界面检查。
+
 现有 GitHub Actions `build-s5-update-bypass` 工作流可在本分支手动运行，Windows 构建仍输出 `S5UpdateBypass.exe`，分发时命名为 `S5Setup.exe`。macOS 使用现有 spec，分发时将 `.app` 命名为 `S5 安装助手.app`。向导和测试均作为 Python 模块被打包，`--self-test` 不打开相机、不写真实存储卡。
 
 ```sh
