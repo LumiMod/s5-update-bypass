@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S5 更新验签 RAM 工具 —— macOS 图形界面
+"""S5 更新验签 RAM 工具 —— Windows / macOS 图形界面
 
 不刷 ROM、不改 .upd，只通过服务模式 USB 写相机 RAM。
 """
@@ -15,6 +15,7 @@ from bypass_core import (
     BypassError,
     CODE_ADDR,
     SWITCH_ADDR,
+    VERSION,
     S5ServiceUSB,
     UpdateBypass,
 )
@@ -39,8 +40,8 @@ class App:
         self._closed = False
         self.ui_queue = queue.Queue()
 
-        root.title("S5 更新验签 RAM 工具")
-        root.geometry("720x700")
+        root.title(f"S5 更新验签 RAM 工具 v{VERSION}")
+        root.geometry("760x740")
         root.configure(bg=BG)
         root.resizable(False, False)
 
@@ -66,6 +67,7 @@ class App:
         self.code_var = tk.StringVar(value="—")
         self.switch_var = tk.StringVar(value="—")
         self.eff_var = tk.StringVar(value="—")
+        self.menu_var = tk.StringVar(value="—")
 
         def row(label, var, row_idx, mono=False, color=FG):
             tk.Label(r, text=label, font=("Helvetica", 11), bg=BG, fg=DIM,
@@ -80,21 +82,22 @@ class App:
         self.code_label = row("代码", self.code_var, 4, mono=True)
         self.switch_label = row("开关", self.switch_var, 5, mono=True)
         row("当前效果", self.eff_var, 6)
+        row("服务模式菜单锁", self.menu_var, 7)
 
         # connection buttons
         self.btn_connect = self._btn(r, "连接相机", self.on_connect, ACCENT)
-        self.btn_connect.grid(row=7, column=0, sticky="ew", padx=(24, 4), pady=(14, 4))
+        self.btn_connect.grid(row=8, column=0, sticky="ew", padx=(24, 4), pady=(14, 4))
         self.btn_read = self._btn(r, "读取状态", self.on_read, "#555")
-        self.btn_read.grid(row=7, column=1, sticky="ew", padx=4, pady=(14, 4))
+        self.btn_read.grid(row=8, column=1, sticky="ew", padx=4, pady=(14, 4))
         self.btn_disconnect = self._btn(r, "断开", self.on_disconnect, "#555")
-        self.btn_disconnect.grid(row=7, column=2, sticky="ew", padx=(4, 24), pady=(14, 4))
+        self.btn_disconnect.grid(row=8, column=2, sticky="ew", padx=(4, 24), pady=(14, 4))
 
         # mode
         mode_frame = tk.Frame(r, bg=BG)
-        mode_frame.grid(row=8, column=0, columnspan=3, sticky="ew", padx=24, pady=(10, 2))
+        mode_frame.grid(row=9, column=0, columnspan=3, sticky="ew", padx=24, pady=(10, 2))
         tk.Label(mode_frame, text="模式", font=("Helvetica", 11), bg=BG, fg=DIM).pack(side="left")
         self.mode_var = tk.StringVar(value="full")
-        tk.Radiobutton(mode_frame, text="彻底关闭（官方开关，ECDSA + SHA 都跳过）",
+        tk.Radiobutton(mode_frame, text="全部跳过（固件开关，ECDSA + SHA）",
                        variable=self.mode_var, value="full", bg=BG, fg=FG,
                        selectcolor=BG, activebackground=BG, activeforeground=FG,
                        font=("Helvetica", 11)).pack(side="left", padx=(12, 8))
@@ -104,30 +107,31 @@ class App:
                        font=("Helvetica", 11)).pack(side="left")
 
         # action buttons
-        self.btn_apply = self._btn(r, "一键关闭验签", self.on_apply, RED,
+        self.btn_apply = self._btn(r, "关闭验签并解除服务锁", self.on_apply, RED,
                                    font=("Helvetica", 15, "bold"))
-        self.btn_apply.grid(row=9, column=0, columnspan=2, sticky="ew",
+        self.btn_apply.grid(row=10, column=0, columnspan=2, sticky="ew",
                             padx=(24, 4), pady=(8, 4), ipady=8)
         self.btn_restore = self._btn(r, "恢复验签", self.on_restore, GREEN,
                                      font=("Helvetica", 13, "bold"))
-        self.btn_restore.grid(row=9, column=2, sticky="ew", padx=(4, 24), pady=(8, 4), ipady=8)
+        self.btn_restore.grid(row=10, column=2, sticky="ew", padx=(4, 24), pady=(8, 4), ipady=8)
 
         # log
         tk.Label(r, text="日志", font=("Helvetica", 10), bg=BG, fg=DIM,
-                 anchor="w").grid(row=10, column=0, columnspan=3, sticky="w", padx=24)
+                 anchor="w").grid(row=11, column=0, columnspan=3, sticky="w", padx=24)
         self.log_box = scrolledtext.ScrolledText(r, height=10, bg="#111", fg="#ccc",
                                                  font=("Menlo", 10), insertbackground=FG,
                                                  bd=0, wrap="word")
-        self.log_box.grid(row=11, column=0, columnspan=3, sticky="nsew", padx=24, pady=(4, 8))
+        self.log_box.grid(row=12, column=0, columnspan=3, sticky="nsew", padx=24, pady=(4, 8))
         self.log_box.configure(state="disabled")
-        r.grid_rowconfigure(11, weight=1)
+        r.grid_rowconfigure(12, weight=1)
 
         tk.Label(
             r,
-            text="⚠ 只写 RAM：重启即失效。full 模式最稳；ecdsa 模式改指令，可能受 I-cache 影响。"
+            text="只写 RAM，重启即失效。完成后断开工具并拔掉 USB，不重启，重新进入版本显示。"
+                 "ecdsa 模式可能受指令缓存影响。"
                  "外层 CRC32 与 bootloader 层不在本工具范围内。",
             font=("Helvetica", 9), bg=BG, fg=DIM, wraplength=660, justify="left",
-        ).grid(row=12, column=0, columnspan=3, pady=(0, 10), padx=24, sticky="w")
+        ).grid(row=13, column=0, columnspan=3, pady=(0, 10), padx=24, sticky="w")
 
         self._set_buttons(False)
 
@@ -238,7 +242,7 @@ class App:
         self.dev = None
         self.bypass = None
         self._set_status("未连接", WARN)
-        for var in (self.layout_var, self.code_var, self.switch_var, self.eff_var):
+        for var in (self.layout_var, self.code_var, self.switch_var, self.eff_var, self.menu_var):
             var.set("—")
         self._set_buttons(False)
         self.log("已断开")
@@ -253,7 +257,7 @@ class App:
         self._post(self._show_status, st)
         self.log(
             f"code=0x{st.code_raw:04X} switch=0x{st.switch_raw:04X} "
-            f"layout={st.layout} effective={st.effective}"
+            f"layout={st.layout} service_word=0x{st.svc_lock_word:04X} effective={st.effective}"
         )
 
     def _show_status(self, st):
@@ -261,6 +265,8 @@ class App:
         self.code_var.set(f"0x{st.code_raw:04X}  {st.code_state}")
         self.switch_var.set(f"0x{st.switch_raw:04X}  {st.switch_state}")
         self.eff_var.set(st.effective)
+        self.menu_var.set("已清除（拔线后重新进入版本显示）" if st.svc_lock_byte == 0
+                          else f"未清除 0x{st.svc_lock_byte:02X}")
 
         color = OK if st.effective.startswith(("full-skip", "ecdsa-skip")) else (
             WARN if st.code_state == "stock" else ERR
@@ -273,14 +279,16 @@ class App:
         if mode == "full":
             text = (
                 "将写 0x8631801A = 1：关闭 ECDSA 和逐组件 SHA-256。\n\n"
-                "这是官方跳签开关，只写数据，最稳。\n"
-                "只写 RAM，重启后失效。继续？"
+                "这是固件内置跳签开关，只写数据。\n"
+                "同时清除服务模式菜单锁，并保留相邻字节。\n"
+                "完成后断开工具、拔掉 USB，不重启，重新进入版本显示。继续？"
             )
         else:
             text = (
                 "将写 0x868C704E = 0xE023：跳过 ECDSA，但保留 SHA-256/CRC32。\n\n"
                 "这是指令内存修改；如果 I-cache 没刷新，可能不生效。\n"
-                "只写 RAM，重启后失效。继续？"
+                "同时清除服务模式菜单锁，并保留相邻字节。\n"
+                "完成后断开工具、拔掉 USB，不重启，重新进入版本显示。继续？"
             )
         if not messagebox.askyesno("确认", text):
             return
@@ -301,8 +309,8 @@ class App:
             ok = after.code_raw == 0xE023
             expected = "0x868C704E = 0xE023"
         if ok:
-            self.log(f"✓ 已写入 {expected}，读回一致")
-            self.log("现在去相机里触发 SD 更新；更新完重启即恢复原状。")
+            self.log(f"✓ 已写入 {expected}；服务锁完整半字回读 0x{after.svc_lock_word:04X}，相邻字节保持。")
+            self.log("下一步：点「断开」→ 拔掉 USB 线 → 不重启，重新进入「版本显示」进行更新。")
         else:
             self.log(f"✗ 写入后读回不符（code=0x{after.code_raw:04X} switch=0x{after.switch_raw:04X}）")
 
@@ -340,6 +348,10 @@ class App:
 
 
 def main() -> int:
+    if "--version" in sys.argv:
+        print(VERSION)
+        return 0
+
     # Dependency/frozen smoke test: works without a display or a camera.
     if "--self-test" in sys.argv:
         from bypass_core import (
@@ -354,6 +366,10 @@ def main() -> int:
         assert b.status().code_raw == CODE_STOCK
         b.apply("ecdsa")
         assert b.status().code_raw == CODE_ECDSA_ONLY
+        assert b.status().svc_lock_word == 0x5A00
+        b.apply("full")
+        assert b.status().switch_raw == 1
+        assert b.status().svc_lock_word == 0x5A00
         b.restore("all")
         assert b.status().switch_raw == SWITCH_OFF
 
@@ -368,7 +384,7 @@ def main() -> int:
         assert lib, "bundled libusb not found"
         print(f"libusb: {lib}")
 
-        print("S5UpdateBypass self-test OK")
+        print(f"S5UpdateBypass v{VERSION} self-test OK")
         return 0
 
     root = tk.Tk()

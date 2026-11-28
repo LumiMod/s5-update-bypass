@@ -29,10 +29,14 @@ echo [2/4] Installing build dependencies...
 "%PY%" -m pip install pyinstaller pyusb libusb-package
 if errorlevel 1 goto :err
 
+"%PY%" -m unittest -v test_bypass_core.py
+if errorlevel 1 goto :err
+
 echo [3/4] Building one-file EXE...
 "%PY%" -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name S5UpdateBypass ^
   --icon assets\icon.ico ^
+  --version-file version_info.txt ^
   --paths ..\s5_unlock ^
   --hidden-import s5_unlock_core ^
   --hidden-import usb ^
@@ -49,6 +53,8 @@ if not exist "dist\S5UpdateBypass.exe" (
 )
 
 echo.
+start /wait "" "dist\S5UpdateBypass.exe" --self-test
+if errorlevel 1 goto :err
 echo DONE: %CD%\dist\S5UpdateBypass.exe
 echo.
 echo Notes:

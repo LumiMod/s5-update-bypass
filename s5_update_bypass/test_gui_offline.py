@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
-from bypass_core import CODE_ECDSA_ONLY, CODE_STOCK, FakeDevice, UpdateBypass
+from bypass_core import CODE_ECDSA_ONLY, CODE_STOCK, SVC_LOCK_ADDR, FakeDevice, UpdateBypass
 from bypass_gui import App
 
 
@@ -33,6 +33,9 @@ def main() -> int:
     drain(app)
     st = app.bypass.status()
     assert st.code_raw == CODE_ECDSA_ONLY, st
+    assert st.svc_lock_word == 0x5A00, st
+    assert "已清除" in app.menu_var.get()
+    assert "不重启" in app.log_box.get("1.0", "end")
     print("apply ecdsa ok:", app.code_var.get())
 
     app._do_restore()
@@ -40,9 +43,11 @@ def main() -> int:
     assert app.bypass.status().code_raw == CODE_STOCK
     print("restore ok:", app.code_var.get())
 
+    app.dev.mem[SVC_LOCK_ADDR][:] = bytes.fromhex("01a5")
     app._do_apply("full")
     drain(app)
     assert app.bypass.status().switch_raw == 1
+    assert app.bypass.status().svc_lock_word == 0xA500
     print("apply full ok:", app.switch_var.get())
 
     app._do_restore()

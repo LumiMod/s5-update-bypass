@@ -14,13 +14,21 @@ Panasonic DC-S5（MC801，V2.9）服务模式 RAM 工具：通过 USB 写 RAM，
 
 `ecdsa` 模式改的是指令内存，可能受 I-cache 影响；`full` 只写数据，最稳。
 
+## v0.1.2：原地清除服务模式菜单锁
+
+两种应用模式都会读改写 `0x88AA0DE4` 的半字，只清低字节，保留 `0x88AA0DE5`。写前复查，写后核对完整半字；失败时不显示成功。界面显示服务锁状态。
+
+**完成后点「断开」、拔掉 USB，不重启，重新进入「版本显示」。** 重启会清除临时跳验签设置。工具只移除服务模式这一项菜单限制，其他更新条件仍由原厂固件检查。
+
 ## 下载
 
-在 Releases 里下载：
+在 [v0.1.2 Release](https://github.com/LumiMod/s5-update-bypass/releases/tag/v0.1.2) 下载：
 
 - `S5UpdateBypass-macOS-arm64.zip` — macOS Apple Silicon
 - `S5UpdateBypass.exe` — Windows x86-64 单文件 EXE（已在 Windows runner 上构建并自检）
-- `S5UpdateBypass-Windows-build.zip` — Windows 构建包（需要自己构建时的备用）
+- `SHA256SUMS.txt` — 两个平台下载文件的 SHA-256 校验值
+
+需要自行构建时，下载同一 Release 的源码包。macOS 包为 Apple Silicon arm64；Windows 包为 x86-64。
 
 ## 使用
 
@@ -28,9 +36,11 @@ Panasonic DC-S5（MC801，V2.9）服务模式 RAM 工具：通过 USB 写 RAM，
 2. USB 连接电脑；
 3. 打开工具，点「连接相机」；
 4. 确认状态：`layout = V2.9`、`code = 0xD021`、`switch = 0x0000`；
-5. 选模式，点「一键关闭验签」；
-6. 去相机里触发 SD 更新；
-7. 更新完点「恢复验签」，或重启。
+5. 选模式，点「关闭验签并解除服务锁」；
+6. 确认日志中验签设置和服务锁完整半字回读通过；
+7. 点「断开」，拔掉 USB 线；**不要重启相机**；
+8. 在同一次开机状态下重新进入「版本显示」，选择固件更新；
+9. 若取消操作，可以在更新前重新连接并点「恢复验签」，或重启来丢弃临时 RAM 修改。
 
 ## 从源码构建
 
@@ -57,6 +67,7 @@ PYINSTALLER_CONFIG_DIR="$PWD/.pyinstaller-cache" \
 
 ```bash
 cd s5_update_bypass
+python3 -m unittest -v test_bypass_core.py
 python3 bypass_cli.py self-test
 python3 test_gui_offline.py
 python3 test_gui_mainloop.py
@@ -67,6 +78,8 @@ python3 test_gui_mainloop.py
 ```bash
 ./dist/S5UpdateBypass.app/Contents/MacOS/S5UpdateBypass --self-test
 ```
+
+详细实现、原厂地址核对与测试范围见 [v0.1.2 验证说明](docs/v0.1.2-validation.md)。
 
 ## 边界
 

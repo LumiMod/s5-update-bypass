@@ -18,7 +18,7 @@
    逐组件 SHA-256 和外包 CRC32 继续强制校验。
 
 注意：ecdsa 模式改的是指令内存；如果 CPU 已经缓存了那一行，
-可能需要让更新器重新加载/重启后才看到新指令。full 模式没有这个问题。
+不能用重启来刷新：重启会丢失 RAM 修改。full 模式只改数据，没有指令缓存问题。
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+VERSION = "0.1.2"
 
 # Reuse the existing service-mode USB transport.
 # - Frozen (PyInstaller): s5_unlock_core is bundled as a hidden import.
@@ -61,8 +62,8 @@ SWITCH_ON = 0x0001
 
 # Service-mode menu lockout byte: VA 0x08AA0DE4 -> PA 0x88AA0DE4 (low byte of u16).
 # 0x066924F2 grays out "Firmware Update" when *(uint8_t*)0x08AA0DE4 != 0.
-# Clearing this byte (read-modify-write preserving 0x88AA0DE5) unlocks the button in-place
-# without rebooting (rebooting resets 0x8631801A back to 0).
+# Clearing this byte removes this menu gate; USB and other update conditions remain.
+# The halfword operation must preserve the adjacent byte at 0x88AA0DE5.
 SVC_LOCK_ADDR = 0x88AA0DE4
 
 
@@ -79,6 +80,7 @@ class Status:
     effective: str
     layout: str
     svc_lock_byte: int = 0
+    svc_lock_word: int = 0
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -109,7 +111,7 @@ class UpdateBypass:
     def status(self) -> Status:
         code = self.read_u16(CODE_ADDR)
         switch = self.read_u16(SWITCH_ADDR)
-        svc_lock = self.read_u16(SVC_LOCK_ADDR) & 0xFF
+        svc_lock = self.read_u16(SVC_LOCK_ADDR)
 
         if code == CODE_STOCK:
             code_state = "stock"
@@ -149,14 +151,49 @@ class UpdateBypass:
             switch_state=switch_state,
             effective=effective,
             layout=layout,
-            svc_lock_byte=svc_lock,
+            svc_lock_byte=svc_lock & 0xFF,
+            svc_lock_word=svc_lock,
         )
 
-    def unlock_update_menu(self, dry_run: bool = False) -> None:
-        """Clear low byte at 0x88AA0DE4 (preserving 0x88AA0DE5) to ungray Firmware Update in-place."""
+    def unlock_update_menu(self, dry_run: bool = False) -> int:
+        """Clear the service gate, preserving the observed adjacent byte.
+
+        USB halfword RMW is not atomic against camera-side writers. Refuse an
+        observed change before writing, and verify BOTH bytes after writing.
+        """
+        self._require_v29_layout()
         cur = self.read_u16(SVC_LOCK_ADDR)
-        if (cur & 0xFF) != 0:
-            self.write_u16(SVC_LOCK_ADDR, cur & 0xFF00, dry_run=dry_run)
+        expected = cur & 0xFF00
+        if dry_run:
+            return cur
+        if cur & 0xFF:
+            if self.read_u16(SVC_LOCK_ADDR) != cur:
+                raise BypassError("服务标志在读取期间发生变化，未执行解灰写入；请重新读取状态。")
+            self.write_u16(SVC_LOCK_ADDR, expected)
+        actual = self.read_u16(SVC_LOCK_ADDR)
+        if actual != expected:
+            raise BypassError(
+                f"服务标志完整半字回读不符：预期 0x{expected:04X}，实际 0x{actual:04X}；"
+                "未确认服务锁清除及相邻字节保留。"
+            )
+        return expected
+
+    def _finish_apply(self, mode: str, dry_run: bool) -> Status:
+        try:
+            expected = self.unlock_update_menu(dry_run=dry_run)
+            after = self.status()
+            if not dry_run:
+                if after.svc_lock_word != expected:
+                    raise BypassError("操作后服务标志再次变化，未确认解灰成功。")
+                if ((mode == "full" and after.switch_raw != SWITCH_ON) or
+                        (mode == "ecdsa" and after.code_raw != CODE_ECDSA_ONLY)):
+                    raise BypassError("操作后验签设置回读不一致。")
+            return after
+        except Exception as exc:
+            raise BypassError(
+                "未完成验签设置与服务锁清除的联合确认；验签设置可能已经写入。"
+                "请重新读取状态，确认前不要开始更新。详情：" + str(exc)
+            ) from exc
 
     # --- version guard -------------------------------------------------
     def _require_v29_layout(self) -> int:
@@ -174,6 +211,7 @@ class UpdateBypass:
         if mode in ("full", "switch"):
             self._require_v29_layout()
             cur = self.read_u16(SWITCH_ADDR)
+            self.read_u16(SVC_LOCK_ADDR)  # Fail a missing/short preflight read before any write.
             if cur != SWITCH_ON:
                 if cur != SWITCH_OFF:
                     raise BypassError(
@@ -181,11 +219,11 @@ class UpdateBypass:
                         "版本/地址不匹配，拒绝写入。"
                     )
                 self.write_u16(SWITCH_ADDR, SWITCH_ON, dry_run=dry_run)
-            self.unlock_update_menu(dry_run=dry_run)
-            return self.status()
+            return self._finish_apply("full", dry_run)
 
         if mode == "ecdsa":
-            cur = self.read_u16(CODE_ADDR)
+            cur = self._require_v29_layout()
+            self.read_u16(SVC_LOCK_ADDR)
             if cur != CODE_ECDSA_ONLY:
                 if cur not in (CODE_STOCK, CODE_ALL):
                     raise BypassError(
@@ -193,8 +231,7 @@ class UpdateBypass:
                         "版本/地址不匹配，拒绝写入。"
                     )
                 self.write_u16(CODE_ADDR, CODE_ECDSA_ONLY, dry_run=dry_run)
-            self.unlock_update_menu(dry_run=dry_run)
-            return self.status()
+            return self._finish_apply("ecdsa", dry_run)
 
         raise BypassError(f"unknown mode: {mode}")
 

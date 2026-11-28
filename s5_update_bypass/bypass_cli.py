@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
+import subprocess
 import sys
 
 from bypass_core import (
@@ -24,6 +26,7 @@ from bypass_core import (
     CODE_ECDSA_ONLY,
     CODE_STOCK,
     SWITCH_ADDR,
+    VERSION,
     SWITCH_OFF,
     SWITCH_ON,
     S5ServiceUSB,
@@ -75,6 +78,7 @@ def cmd_apply(args) -> int:
             "将写 0x868C704E = 0xE023：跳过 ECDSA，但保留 SHA-256/CRC32。\n"
             "这是指令内存修改；若 I-cache 未刷新可能不生效。重启后失效。继续？"
         )
+    prompt += "\n同时清除服务模式菜单锁，保留相邻字节；完成后拔线，不要重启。"
     if not args.dry_run:
         _confirm(prompt, args.yes)
 
@@ -89,7 +93,7 @@ def cmd_apply(args) -> int:
         if args.dry_run:
             print("(dry-run：未写入)")
         else:
-            print("完成。现在去相机里触发 SD 更新；更新完重启即恢复原状。")
+            print("完成。拔掉 USB 线，不重启，重新进入「版本显示」进行更新。")
     return 0
 
 
@@ -130,6 +134,7 @@ def cmd_self_test(_args) -> int:
     st = b.status()
     assert st.code_raw == CODE_ECDSA_ONLY and st.switch_raw == SWITCH_OFF, st
     assert st.effective.startswith("ecdsa-skip"), st
+    assert st.svc_lock_word == 0x5A00, st
 
     b.restore("ecdsa")
     st = b.status()
@@ -139,6 +144,7 @@ def cmd_self_test(_args) -> int:
     st = b.status()
     assert st.switch_raw == SWITCH_ON, st
     assert st.effective.startswith("full-skip"), st
+    assert st.svc_lock_word == 0x5A00, st
 
     b.restore("all")
     st = b.status()
@@ -165,7 +171,16 @@ def cmd_self_test(_args) -> int:
     else:
         raise AssertionError("unknown code layout was not refused by restore switch")
 
-    print("self-test OK")
+    # Keep the complete offline release checks reachable through the existing
+    # CI entrypoint. Each subprocess has a deadline and must exit successfully.
+    source_dir = Path(__file__).resolve().parent
+    for check in (
+        ["-m", "unittest", "-v", "test_bypass_core.py"],
+        ["test_gui_offline.py"],
+        ["test_gui_mainloop.py"],
+    ):
+        subprocess.run([sys.executable, *check], cwd=source_dir, check=True, timeout=60)
+    print(f"self-test OK (v{VERSION}; core, USB packet, GUI and mainloop)")
     return 0
 
 
@@ -200,6 +215,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     ap = build_parser()
+    ap.add_argument("--version", action="version", version=VERSION)
     args = ap.parse_args()
     try:
         return args.func(args)
