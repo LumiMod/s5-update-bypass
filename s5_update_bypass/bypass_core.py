@@ -29,7 +29,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 
 # Reuse the existing service-mode USB transport.
 # - Frozen (PyInstaller): s5_unlock_core is bundled as a hidden import.

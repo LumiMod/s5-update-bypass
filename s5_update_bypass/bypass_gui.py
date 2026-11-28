@@ -10,8 +10,6 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import messagebox, scrolledtext
-from setup_gui import main as setup_main
-from setup_core import SETUP_VERSION
 
 from bypass_core import (
     BypassError,
@@ -351,7 +349,7 @@ class App:
 
 def main() -> int:
     if "--version" in sys.argv:
-        print(f"S5Setup {SETUP_VERSION} (UpdateBypass {VERSION})")
+        print(VERSION)
         return 0
 
     # Dependency/frozen smoke test: works without a display or a camera.
@@ -389,15 +387,12 @@ def main() -> int:
         if s5_unlock_core.get_backend() is None:
             raise RuntimeError(f"libusb backend could not be loaded: {lib}")
 
-        from test_setup import run_offline_tests
-        from test_setup_gui import run_gui_tests
-        run_offline_tests()
-        run_gui_tests()
-        print(f"S5Setup {SETUP_VERSION} / S5UpdateBypass v{VERSION} self-test OK")
+        # Exercise the same no-argument entrypoint a double-click uses,
+        # with a real Tk window and with USB discovery forbidden.
+        from test_gui_entrypoint import run_entrypoint_tests
+        run_entrypoint_tests()
+        print(f"S5UpdateBypass v{VERSION} self-test OK")
         return 0
-
-    if "--advanced" not in sys.argv:
-        return setup_main()
 
     root = tk.Tk()
     App(root)

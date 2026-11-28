@@ -1,6 +1,6 @@
 # S5UpdateBypass
 
-> **本分支新增 S5 安装助手 0.2.1**：中文引导 SD 卡准备、跳验签和机内更新，集成下述 0.1.2 核心。默认启动安装向导，原 RAM 工具界面可用 `--advanced` 打开。使用说明、自动化范围与验证边界见 [安装助手说明](docs/S5_SETUP.md)。下载见 [固件 RC2 Release](https://github.com/LumiMod/lumix-s5-v29-firmware/releases/tag/control-center-input-fix-20261128-rc2)。下文保留独立 RAM 工具 0.1.2 的说明。
+> **v0.1.3 独立跳签工具**：直接双击 EXE / app 打开跳签界面，无需 CMD 启动器或 `--advanced`。已包含 Windows libusb 路径修复、平台正确的报错和保留电池正常重启指引。本工具不再启动 RC2 安装向导，不负责向 SD 卡复制固件。
 
 Panasonic DC-S5（MC801，V2.9）服务模式 RAM 工具：通过 USB 写 RAM，临时关闭固件更新器的 ECDSA 验签。
 
@@ -24,13 +24,15 @@ Panasonic DC-S5（MC801，V2.9）服务模式 RAM 工具：通过 USB 写 RAM，
 
 ## 下载
 
-在 [v0.1.2 Release](https://github.com/LumiMod/s5-update-bypass/releases/tag/v0.1.2) 下载：
+在 [v0.1.3 Release](https://github.com/LumiMod/s5-update-bypass/releases/tag/v0.1.3) 下载：
 
 - `S5UpdateBypass-macOS-arm64.zip` — macOS Apple Silicon
-- `S5UpdateBypass.exe` — Windows x86-64 单文件 EXE（已在 Windows runner 上构建并自检）
+- `S5UpdateBypass.exe` — Windows x86-64 单文件 EXE，直接双击运行
 - `SHA256SUMS.txt` — 两个平台下载文件的 SHA-256 校验值
 
 需要自行构建时，下载同一 Release 的源码包。macOS 包为 Apple Silicon arm64；Windows 包为 x86-64。
+
+Windows 的 DLL 随程序打包，无需自行补充 `.dylib`。v0.1.2 的 Windows 旧包可能因 `Path` 未转为字符串而加载失败；v0.1.3 发布检查会实际初始化打包后的 libusb 后端，并运行无参数启动界面测试。测试不连接相机。
 
 ## 使用
 

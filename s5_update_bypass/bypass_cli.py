@@ -178,7 +178,7 @@ def cmd_self_test(_args) -> int:
     for check in (
         ["-m", "unittest", "-v", "test_bypass_core.py"],
         ["-m", "unittest", "-v", "test_libusb_loading.py"],
-        ["-m", "unittest", "-v", "test_setup.py", "test_setup_gui.py"],
+        ["-m", "unittest", "-v", "test_gui_entrypoint.py"],
         ["test_gui_offline.py"],
         ["test_gui_mainloop.py"],
     ):

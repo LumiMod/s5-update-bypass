@@ -74,6 +74,7 @@ class LibusbLoadingTests(unittest.TestCase):
 
     def test_self_test_loads_backend_without_opening_camera(self):
         with patch.object(sys, "argv", ["S5UpdateBypass", "--self-test"]), \
+                patch.object(sys, "stderr", None), \
                 patch.object(transport, "_find_libusb", return_value="libusb-1.0.dll"), \
                 patch.object(transport, "get_backend", return_value=Mock()) as load, \
                 patch.object(transport.usb.core, "find") as find, \
