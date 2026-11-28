@@ -135,7 +135,7 @@ class S5ServiceUSB:
         except (usb.core.USBError, NotImplementedError):
             pass
         try:
-            self.dev.claim_interface(0)
+            usb.util.claim_interface(self.dev, 0)
             self._claimed = True
         except usb.core.USBError as e:
             raise RuntimeError(f"无法占用 USB 接口：{e}")
@@ -149,7 +149,7 @@ class S5ServiceUSB:
     def close(self):
         if self._claimed:
             try:
-                self.dev.release_interface(0)
+                usb.util.release_interface(self.dev, 0)
             except usb.core.USBError:
                 pass
             self._claimed = False
