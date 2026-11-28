@@ -59,6 +59,12 @@ SWITCH_ADDR = 0x8631801A
 SWITCH_OFF = 0x0000
 SWITCH_ON = 0x0001
 
+# Service-mode menu lockout byte: VA 0x08AA0DE4 -> PA 0x88AA0DE4 (low byte of u16).
+# 0x066924F2 grays out "Firmware Update" when *(uint8_t*)0x08AA0DE4 != 0.
+# Clearing this byte (read-modify-write preserving 0x88AA0DE5) unlocks the button in-place
+# without rebooting (rebooting resets 0x8631801A back to 0).
+SVC_LOCK_ADDR = 0x88AA0DE4
+
 
 class BypassError(RuntimeError):
     """User-facing error."""
@@ -72,6 +78,7 @@ class Status:
     switch_state: str
     effective: str
     layout: str
+    svc_lock_byte: int = 0
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -102,6 +109,7 @@ class UpdateBypass:
     def status(self) -> Status:
         code = self.read_u16(CODE_ADDR)
         switch = self.read_u16(SWITCH_ADDR)
+        svc_lock = self.read_u16(SVC_LOCK_ADDR) & 0xFF
 
         if code == CODE_STOCK:
             code_state = "stock"
@@ -141,7 +149,14 @@ class UpdateBypass:
             switch_state=switch_state,
             effective=effective,
             layout=layout,
+            svc_lock_byte=svc_lock,
         )
+
+    def unlock_update_menu(self, dry_run: bool = False) -> None:
+        """Clear low byte at 0x88AA0DE4 (preserving 0x88AA0DE5) to ungray Firmware Update in-place."""
+        cur = self.read_u16(SVC_LOCK_ADDR)
+        if (cur & 0xFF) != 0:
+            self.write_u16(SVC_LOCK_ADDR, cur & 0xFF00, dry_run=dry_run)
 
     # --- version guard -------------------------------------------------
     def _require_v29_layout(self) -> int:
@@ -159,26 +174,26 @@ class UpdateBypass:
         if mode in ("full", "switch"):
             self._require_v29_layout()
             cur = self.read_u16(SWITCH_ADDR)
-            if cur == SWITCH_ON:
-                return self.status()
-            if cur != SWITCH_OFF:
-                raise BypassError(
-                    f"0x{SWITCH_ADDR:08X} 当前是 0x{cur:04X}，不是预期的 0x0000；"
-                    "版本/地址不匹配，拒绝写入。"
-                )
-            self.write_u16(SWITCH_ADDR, SWITCH_ON, dry_run=dry_run)
+            if cur != SWITCH_ON:
+                if cur != SWITCH_OFF:
+                    raise BypassError(
+                        f"0x{SWITCH_ADDR:08X} 当前是 0x{cur:04X}，不是预期的 0x0000；"
+                        "版本/地址不匹配，拒绝写入。"
+                    )
+                self.write_u16(SWITCH_ADDR, SWITCH_ON, dry_run=dry_run)
+            self.unlock_update_menu(dry_run=dry_run)
             return self.status()
 
         if mode == "ecdsa":
             cur = self.read_u16(CODE_ADDR)
-            if cur == CODE_ECDSA_ONLY:
-                return self.status()
-            if cur not in (CODE_STOCK, CODE_ALL):
-                raise BypassError(
-                    f"0x{CODE_ADDR:08X} 当前是 0x{cur:04X}，不是 V2.9 的 0xD021/0xE021；"
-                    "版本/地址不匹配，拒绝写入。"
-                )
-            self.write_u16(CODE_ADDR, CODE_ECDSA_ONLY, dry_run=dry_run)
+            if cur != CODE_ECDSA_ONLY:
+                if cur not in (CODE_STOCK, CODE_ALL):
+                    raise BypassError(
+                        f"0x{CODE_ADDR:08X} 当前是 0x{cur:04X}，不是 V2.9 的 0xD021/0xE021；"
+                        "版本/地址不匹配，拒绝写入。"
+                    )
+                self.write_u16(CODE_ADDR, CODE_ECDSA_ONLY, dry_run=dry_run)
+            self.unlock_update_menu(dry_run=dry_run)
             return self.status()
 
         raise BypassError(f"unknown mode: {mode}")
@@ -211,10 +226,11 @@ class UpdateBypass:
 class FakeDevice:
     """In-memory device used by --self-test; no hardware/USB required."""
 
-    def __init__(self, code: int = CODE_STOCK, switch: int = SWITCH_OFF):
+    def __init__(self, code: int = CODE_STOCK, switch: int = SWITCH_OFF, svc_lock: int = 0x5A01):
         self.mem = {
             CODE_ADDR: bytearray(code.to_bytes(2, "little")),
             SWITCH_ADDR: bytearray(switch.to_bytes(2, "little")),
+            SVC_LOCK_ADDR: bytearray(svc_lock.to_bytes(2, "little")),
         }
 
     def read_mem(self, addr: int, size: int) -> bytes:
@@ -238,9 +254,11 @@ class FakeDevice:
 
 
 def format_status(st: Status) -> str:
+    lock_txt = "unlocked" if st.svc_lock_byte == 0 else f"locked (0x{st.svc_lock_byte:02X})"
     return (
         f"layout       : {st.layout}\n"
         f"code @0x{CODE_ADDR:08X}   : 0x{st.code_raw:04X}  ({st.code_state})\n"
         f"switch @0x{SWITCH_ADDR:08X}: 0x{st.switch_raw:04X}  ({st.switch_state})\n"
+        f"menu @0x{SVC_LOCK_ADDR:08X}  : 0x{st.svc_lock_byte:02X}    ({lock_txt})\n"
         f"effective    : {st.effective}"
     )
