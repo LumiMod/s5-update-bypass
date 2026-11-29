@@ -23,7 +23,9 @@ def drain(app: App) -> None:
 def main() -> int:
     root = tk.Tk()
     app = App(root)
+    root.geometry('780x680')
     root.update_idletasks()
+    assert app.btn_inplace.winfo_y() + app.btn_inplace.winfo_height() <= root.winfo_height()
 
     app.dev = FakeDevice()
     app.bypass = UpdateBypass(app.dev)

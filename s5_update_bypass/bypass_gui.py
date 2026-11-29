@@ -45,9 +45,10 @@ class App:
         self.ui_queue = queue.Queue()
 
         root.title(f"S5 更新验签 RAM 工具 v{VERSION}")
-        root.geometry("780x820")
+        root.geometry(f"780x{min(820, max(680, root.winfo_screenheight() - 100))}")
         root.configure(bg=BG)
-        root.resizable(False, False)
+        root.resizable(True, True)
+        root.minsize(720, 680)
 
         self._build()
         self.log("就绪。相机进入服务模式（PLAY + AF-ON 同时按住开机），点「连接相机」。")
