@@ -6,8 +6,11 @@
 from __future__ import annotations
 
 import queue
+import json
 import sys
 import threading
+from datetime import datetime, timezone
+from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, scrolledtext
 
@@ -19,6 +22,7 @@ from bypass_core import (
     S5ServiceUSB,
     UpdateBypass,
 )
+from inplace_update import InPlaceUpdate
 
 BG = "#1e1e1e"
 FG = "#e0e0e0"
@@ -41,7 +45,7 @@ class App:
         self.ui_queue = queue.Queue()
 
         root.title(f"S5 更新验签 RAM 工具 v{VERSION}")
-        root.geometry("760x740")
+        root.geometry("780x820")
         root.configure(bg=BG)
         root.resizable(False, False)
 
@@ -81,7 +85,7 @@ class App:
         row("布局", self.layout_var, 3)
         self.code_label = row("代码", self.code_var, 4, mono=True)
         self.switch_label = row("开关", self.switch_var, 5, mono=True)
-        row("当前效果", self.eff_var, 6)
+        row("RAM 回读推断", self.eff_var, 6)
         row("服务模式菜单锁", self.menu_var, 7)
 
         # connection buttons
@@ -115,23 +119,28 @@ class App:
                                      font=("Helvetica", 13, "bold"))
         self.btn_restore.grid(row=10, column=2, sticky="ew", padx=(4, 24), pady=(8, 4), ipady=8)
 
+        self.btn_inplace = self._btn(r, "实验：全跳签 + 不重启原地解灰", self.on_inplace, "#8e5b13")
+        self.btn_inplace.grid(row=11, column=0, columnspan=3, sticky="ew", padx=24, pady=(4, 8))
+
         # log
         tk.Label(r, text="日志", font=("Helvetica", 10), bg=BG, fg=DIM,
-                 anchor="w").grid(row=11, column=0, columnspan=3, sticky="w", padx=24)
+                 anchor="w").grid(row=12, column=0, columnspan=3, sticky="w", padx=24)
         self.log_box = scrolledtext.ScrolledText(r, height=10, bg="#111", fg="#ccc",
                                                  font=("Menlo", 10), insertbackground=FG,
                                                  bd=0, wrap="word")
-        self.log_box.grid(row=12, column=0, columnspan=3, sticky="nsew", padx=24, pady=(4, 8))
+        self.log_box.grid(row=13, column=0, columnspan=3, sticky="nsew", padx=24, pady=(4, 8))
         self.log_box.configure(state="disabled")
-        r.grid_rowconfigure(12, weight=1)
+        r.grid_rowconfigure(13, weight=1)
+
+        self.guidance_var = tk.StringVar(value=
+            "标准流程：完成后断开工具、拔 USB，保留电池正常重启退出工程模式，再进入版本显示。"
+            "实验按钮使用单独的不重启步骤，尚待实机验证。RAM 回读不能证明更新瞬间的状态。")
 
         tk.Label(
             r,
-            text="完成后断开工具、拔掉 USB，保留电池正常重启退出工程模式，再进入版本显示。不要拔电池。"
-                 "ecdsa 模式可能受指令缓存影响。"
-                 "外层 CRC32 与 bootloader 层不在本工具范围内。",
+            textvariable=self.guidance_var,
             font=("Helvetica", 9), bg=BG, fg=DIM, wraplength=660, justify="left",
-        ).grid(row=13, column=0, columnspan=3, pady=(0, 10), padx=24, sticky="w")
+        ).grid(row=14, column=0, columnspan=3, pady=(0, 10), padx=24, sticky="w")
 
         self._set_buttons(False)
 
@@ -147,7 +156,7 @@ class App:
 
     def _set_buttons(self, connected: bool):
         state = "normal" if connected else "disabled"
-        for b in (self.btn_read, self.btn_disconnect, self.btn_apply, self.btn_restore):
+        for b in (self.btn_read, self.btn_disconnect, self.btn_apply, self.btn_restore, self.btn_inplace):
             b.configure(state=state)
         self.btn_connect.configure(state="disabled" if connected else "normal")
 
@@ -265,7 +274,7 @@ class App:
         self.code_var.set(f"0x{st.code_raw:04X}  {st.code_state}")
         self.switch_var.set(f"0x{st.switch_raw:04X}  {st.switch_state}")
         self.eff_var.set(st.effective)
-        self.menu_var.set("已清除（仍需保留电池重启退出工程模式）" if st.svc_lock_byte == 0
+        self.menu_var.set("已清除（不等于确认退出工程模式）" if st.svc_lock_byte == 0
                           else f"未清除 0x{st.svc_lock_byte:02X}")
 
         color = OK if st.effective.startswith(("full-skip", "ecdsa-skip")) else (
@@ -311,8 +320,44 @@ class App:
         if ok:
             self.log(f"✓ 已写入 {expected}；服务锁完整半字回读 0x{after.svc_lock_word:04X}，相邻字节保持。")
             self.log("下一步：点「断开」→ 拔掉 USB → 保留电池正常关机再开机（不要按 PLAY + AF-ON）→ 退出工程模式后进入「版本显示」更新。")
+            self._post(self.guidance_var.set, "标准流程：断开工具 → 拔 USB → 保留电池正常关机再开机 → 普通模式进入版本显示。")
         else:
             self.log(f"✗ 写入后读回不符（code=0x{after.code_raw:04X} switch=0x{after.switch_raw:04X}）")
+
+    def on_inplace(self):
+        if not messagebox.askyesno("不重启实验", (
+            "准备全跳签，并尝试在当前开机状态解除菜单灰显。此流程尚未实机验证。\n\n"
+            "完成后：断开工具 → 拔 USB → 不关机、不拔电池 → 重新进入版本显示。\n"
+            "若仍灰显或报错，记录现象，不反复强刷。\n\n"
+            "只改RAM数据；保留USB、网络和供电检查，不改固件文件或启动代码。继续？")):
+            return
+        self.mode_var.set('full')
+        self._run(self._do_inplace)
+
+    def _do_inplace(self):
+        if not self.bypass:
+            return
+        self._post(self.guidance_var.set, '原地实验正在检查，尚未完成；请等待结果。')
+        try:
+            report = InPlaceUpdate(self.dev).prepare()
+        except Exception:
+            self._post(self.guidance_var.set, '原地实验准备失败；部分RAM设置可能已写入，请按错误信息排查，不开始更新。')
+            raise
+        self._post(self._show_status, self.bypass.status())
+        steps = "实验步骤：点「断开」→ 拔 USB → 不关机、不拔电池 → 退出并重新进入「版本显示」。若仍灰显，记录现象。"
+        self._post(self.guidance_var.set, steps)
+        self.log("✓ 实验准备的当前回读通过：跳签=1，服务锁=0，菜单状态=4；两处相邻字节均保留。")
+        self.log(steps)
+        self.log("尚未确认拔线后菜单状态或更新时跳签；这不是刷机成功证明。")
+        try:
+            folder = Path.home() / 'Downloads' / 'S5UpdateBypass-diagnostics'
+            folder.mkdir(parents=True, exist_ok=True)
+            name = 'no-reboot-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ') + '.json'
+            path = folder / name
+            path.write_text(json.dumps(report.as_dict(), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            self.log(f"诊断记录已保存：{path}")
+        except OSError as exc:
+            self.log(f"RAM回读已完成，但诊断文件保存失败：{exc}")
 
     def on_restore(self):
         if not messagebox.askyesno("确认", "恢复 RAM 里的验签状态？\n（开关写 0，代码写回 0xD021）"):
@@ -372,6 +417,8 @@ def main() -> int:
         assert b.status().svc_lock_word == 0x5A00
         b.restore("all")
         assert b.status().switch_raw == SWITCH_OFF
+        from test_inplace_update import RecordingMemory
+        assert InPlaceUpdate(RecordingMemory()).prepare().prepared
 
         # A path existing does not prove ctypes can load it (notably on
         # Windows). Initialize the real backend without opening a camera.

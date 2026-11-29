@@ -7,9 +7,13 @@ and that logging after the window is destroyed does not raise TclError.
 from __future__ import annotations
 
 import tkinter as tk
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 from bypass_core import CODE_ECDSA_ONLY, CODE_STOCK, SVC_LOCK_ADDR, FakeDevice, UpdateBypass
 from bypass_gui import App
+from test_inplace_update import RecordingMemory
 
 
 def drain(app: App) -> None:
@@ -54,6 +58,17 @@ def main() -> int:
     drain(app)
     assert app.bypass.status().switch_raw == 0
     print("restore full ok:", app.switch_var.get())
+
+    app.dev = RecordingMemory()
+    app.bypass = UpdateBypass(app.dev)
+    with tempfile.TemporaryDirectory() as temp, patch('bypass_gui.Path.home', return_value=Path(temp)):
+        app._do_inplace()
+        drain(app)
+        assert '不关机、不拔电池' in app.guidance_var.get()
+        assert '再开机' not in app.guidance_var.get()
+        assert len(list(Path(temp).rglob('no-reboot-*.json'))) == 1
+        assert app.bypass.status().switch_raw == 1
+    print('in-place experimental flow ok; separate no-reboot instructions')
 
     # Simulate the user closing the window while a worker is still logging.
     app.on_close()

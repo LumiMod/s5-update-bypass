@@ -34,6 +34,7 @@ from bypass_core import (
     UpdateBypass,
     format_status,
 )
+from inplace_update import InPlaceUpdate
 
 
 def _require_usb():
@@ -124,6 +125,19 @@ def cmd_dump(_args) -> int:
     return 0
 
 
+def cmd_inplace(args) -> int:
+    _require_usb()
+    if not args.dry_run:
+        _confirm('实验：全跳签并原地解灰；完成后断开USB，不重启。此流程尚未实机验证。', args.yes)
+    with S5ServiceUSB() as dev:
+        report = InPlaceUpdate(dev).prepare(dry_run=args.dry_run)
+        payload = json.dumps(report.as_dict(), ensure_ascii=False, indent=2)
+        print(payload)
+        if args.output:
+            args.output.write_text(payload + '\n', encoding='utf-8')
+    return 0
+
+
 def cmd_self_test(_args) -> int:
     dev = FakeDevice()
     b = UpdateBypass(dev)
@@ -176,6 +190,7 @@ def cmd_self_test(_args) -> int:
     # CI entrypoint. Each subprocess has a deadline and must exit successfully.
     source_dir = Path(__file__).resolve().parent
     for check in (
+        ["-m", "unittest", "-v", "test_inplace_update.py"],
         ["-m", "unittest", "-v", "test_bypass_core.py"],
         ["-m", "unittest", "-v", "test_libusb_loading.py"],
         ["-m", "unittest", "-v", "test_gui_entrypoint.py"],
@@ -190,6 +205,12 @@ def cmd_self_test(_args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="S5 更新验签 RAM 工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser('inplace', help='实验：全跳签并不重启原地解灰')
+    p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--yes', action='store_true')
+    p.add_argument('--output', type=Path, help='保存当前准备阶段的JSON，不代表更新时状态')
+    p.set_defaults(func=cmd_inplace)
 
     p = sub.add_parser("status", help="读取当前状态")
     p.set_defaults(func=cmd_status)

@@ -64,6 +64,6 @@ app = BUNDLE(
     name='S5UpdateBypass.app',
     icon='assets/icon.icns',
     bundle_identifier='com.local.s5updatebypass',
-    version='0.1.3',
-    info_plist={'CFBundleVersion': '0.1.3', 'CFBundleDisplayName': 'S5UpdateBypass'},
+    version='0.1.4',
+    info_plist={'CFBundleVersion': '0.1.4', 'CFBundleDisplayName': 'S5UpdateBypass'},
 )
